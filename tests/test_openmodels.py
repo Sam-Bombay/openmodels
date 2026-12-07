@@ -1,4 +1,5 @@
 import contextlib
+from http.client import IncompleteRead
 import io
 import json
 import os
@@ -27,6 +28,8 @@ def command(args, *responses, key="test-key"):
     def serve(request, **kwargs):
         requests.append(request)
         result = responses[len(requests) - 1]
+        if isinstance(result, Exception):
+            raise result
         return io.BytesIO(json.dumps(result).encode())
 
     out, err = io.StringIO(), io.StringIO()
@@ -99,6 +102,13 @@ class ChatTests(unittest.TestCase):
                 self.assertEqual(body["provider"]["max_price"], {"prompt": 0, "completion": 0, "request": 0})
                 self.assertEqual(body["messages"], [{"role": "user", "content": "hello"}])
 
+    def test_chat_keeps_missing_usage_and_served_identity_unknown(self):
+        status, out, err, _ = command(["chat", "hello"], self.catalog,
+                                     {"choices": [{"message": {"content": "Hello"}}]})
+        self.assertEqual((status, out), (0, "Hello\n"))
+        self.assertIn("served model unavailable", err)
+        self.assertIn("usage cost unavailable", err)
+
     def test_missing_key_has_an_actionable_error(self):
         status, _, err, requests = command(["chat", "hello"], key="")
         self.assertEqual(status, 1)
@@ -133,9 +143,10 @@ class WatchTests(unittest.TestCase):
 
     def test_watch_repeats_until_interrupted(self):
         with tempfile.TemporaryDirectory() as directory:
-            with patch("time.sleep", side_effect=[None, KeyboardInterrupt]) as sleep:
+            with patch("time.sleep", side_effect=[None, None, KeyboardInterrupt]) as sleep:
                 status, out, _, _ = command(["watch", "--every", "60", "--state", directory + "/state.db"],
-                                            {"data": [model("public/model")]}, {"data": [model("stealth/new")]})
+                                            {"data": [model("public/model")]}, IncompleteRead(b""),
+                                            {"data": [model("stealth/new")]})
                 self.assertEqual(status, 0)
-                self.assertEqual(sleep.call_count, 2)
+                self.assertEqual(sleep.call_count, 3)
                 self.assertIn("ADDED\tstealth/new", out)

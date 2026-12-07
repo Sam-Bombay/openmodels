@@ -10,6 +10,7 @@ import time
 from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -42,7 +43,7 @@ def request_json(path, *, body=None, key=None):
         hints = {401: "Check OPENROUTER_API_KEY.", 402: "Check your account limits.",
                  404: "The requested route may be unavailable.", 429: "Try again after the rate limit resets."}
         raise Problem(f"OpenRouter returned HTTP {exc.code}. {hints.get(exc.code, 'Try again later.')}") from exc
-    except (URLError, TimeoutError, OSError, ValueError) as exc:
+    except (HTTPException, URLError, TimeoutError, OSError, ValueError) as exc:
         raise Problem("Could not read OpenRouter's response. Check your connection and try again.") from exc
     if not isinstance(result, dict) or "error" in result:
         raise Problem("OpenRouter returned an error or an unexpected response.")
@@ -155,7 +156,8 @@ def chat(args):
     if not isinstance(answer, str) or not answer.strip():
         raise Problem("The model returned no text. Try another listed free model.")
     reported = "usage cost unavailable" if cost is None else "USD " + usd(cost)
-    print(f"Model {result.get('model') or args.model} | {reported}", file=sys.stderr)
+    served = f"Model {result['model']}" if result.get("model") else "served model unavailable"
+    print(f"{served} | {reported}", file=sys.stderr)
     print(answer)
 
 
