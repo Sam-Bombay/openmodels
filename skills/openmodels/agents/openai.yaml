@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenModels"
+  short_description: "Chat with free models and track OpenRouter prices"
+  default_prompt: "Use $openmodels to list the cheapest OpenRouter text models."
